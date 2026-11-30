@@ -1,0 +1,124 @@
+name: ecommerce-streaming
+x-db: &database
+  DATABASE_URL: postgresql+psycopg://shop:shop@postgres/shop
+x-s3: &s3
+  AWS_ACCESS_KEY_ID: demoaccess
+  AWS_SECRET_ACCESS_KEY: demosecret123
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+x-app: &app
+  build: {context: ., dockerfile: docker/api.Dockerfile}
+  environment: *database
+services:
+  postgres:
+    image: postgres:16.8
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shop, POSTGRES_DB: shop}
+    command: [postgres, -c, wal_level=logical]
+    volumes: [pg:/var/lib/postgresql/data, ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U shop -d shop]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *app
+    command: [alembic, upgrade, head]
+    depends_on: {postgres: {condition: service_healthy}}
+  api:
+    <<: *app
+    ports: ['127.0.0.1:8000:8000']
+    depends_on: {migrate: {condition: service_completed_successfully}}
+  kafka:
+    image: confluentinc/cp-kafka:7.7.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: [broker:/var/lib/kafka/data]
+    healthcheck:
+      test: [CMD, kafka-topics, --bootstrap-server, kafka:9092, --list]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+  connect:
+    image: quay.io/debezium/connect:2.7.3.Final
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: shop-cdc
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+    depends_on: {kafka: {condition: service_healthy}}
+    restart: unless-stopped
+  register:
+    image: curlimages/curl:8.12.1
+    command: ['--fail-with-body','--retry','40','--retry-all-errors','--retry-delay','3','-X','PUT','-H','Content-Type: application/json','--data-binary','@/connector.json','http://connect:8083/connectors/shop/config']
+    volumes: [./ingestion/debezium/connector.json:/connector.json:ro]
+    depends_on: {connect: {condition: service_started}, migrate: {condition: service_completed_successfully}}
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    entrypoint: [minio]
+    command: server /bitnami/minio/data
+    environment: {MINIO_ROOT_USER: demoaccess, MINIO_ROOT_PASSWORD: demosecret123}
+    volumes: [objects:/bitnami/minio/data]
+  bucket:
+    image: bitnamilegacy/minio-client:2025.7.21-debian-12-r3
+    entrypoint: [sh, -ec, 'export MC_CONFIG_DIR=/tmp/mc; until mc alias set lake http://minio:9000 demoaccess demosecret123; do sleep 2; done; mc mb --ignore-existing lake/warehouse']
+    depends_on: [minio]
+  catalog:
+    image: tabulario/iceberg-rest:1.6.0
+    environment:
+      <<: *s3
+      CATALOG_CATALOG__IMPL: org.apache.iceberg.jdbc.JdbcCatalog
+      CATALOG_URI: jdbc:postgresql://postgres/iceberg
+      CATALOG_JDBC_USER: shop
+      CATALOG_JDBC_PASSWORD: shop
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: 'true'
+    depends_on: {bucket: {condition: service_completed_successfully}, postgres: {condition: service_healthy}}
+    restart: unless-stopped
+  spark:
+    image: apache/spark:3.5.3-python3
+    user: '0:0'
+    environment: *s3
+    command: [/opt/spark/bin/spark-submit, --master, 'local[2]', --driver-memory, 1g, --conf, spark.jars.ivy=/ivy, --packages, 'org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3,org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.6.1,org.apache.iceberg:iceberg-aws-bundle:1.6.1', /jobs/job.py]
+    volumes: [./streaming:/jobs:ro, ./analytics:/analytics:ro, checkpoints:/checkpoints, jars:/ivy]
+    depends_on: {register: {condition: service_completed_successfully}, catalog: {condition: service_started}}
+    restart: unless-stopped
+  trino:
+    image: trinodb/trino:466
+    ports: ['127.0.0.1:8080:8080']
+    volumes: [./docker/lake.properties:/etc/trino/catalog/lake.properties:ro, ./analytics:/analytics:ro]
+    depends_on: [catalog]
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes: [./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro, metrics:/prometheus]
+    depends_on: [spark]
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports: ['127.0.0.1:3000:3000']
+    volumes: [./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro, ./monitoring/grafana/dashboards:/dashboards:ro, grafana:/var/lib/grafana]
+    depends_on: [prometheus]
+volumes:
+  pg: {}
+  broker: {}
+  objects: {}
+  checkpoints: {}
+  jars: {}
+  metrics: {}
+  grafana: {}

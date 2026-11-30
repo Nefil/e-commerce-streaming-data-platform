@@ -1,0 +1,7 @@
+.vs/
+.venv/
+.check-*/
+.ruff_cache/
+__pycache__/
+*.pyc
+analytics/dashboard.html

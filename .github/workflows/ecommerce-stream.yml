@@ -1,0 +1,40 @@
+name: E-commerce streaming platform
+on:
+  push:
+    paths: ['Data engeenier project 2.0/**', '.github/workflows/ecommerce-stream.yml']
+  pull_request:
+    paths: ['Data engeenier project 2.0/**', '.github/workflows/ecommerce-stream.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: Data engeenier project 2.0
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install ruff==0.11.8
+      - run: ruff check application streaming analytics tests
+      - run: python -m unittest discover -s tests/unit -v
+      - run: docker compose config --quiet && docker compose build api
+  integration:
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - run: python tests/e2e.py
+      - run: python analytics/dashboard.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raport-sprzedazy
+          path: Data engeenier project 2.0/analytics/dashboard.html
+      - if: failure()
+        run: docker compose ps -a && docker compose logs --tail=100
+      - if: always()
+        run: docker compose down -v

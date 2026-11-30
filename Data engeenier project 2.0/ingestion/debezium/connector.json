@@ -1,0 +1,12 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "database.hostname": "postgres", "database.port": "5432", "database.user": "shop",
+  "database.password": "shop", "database.dbname": "shop", "topic.prefix": "ecommerce",
+  "plugin.name": "pgoutput", "slot.name": "shop_cdc", "publication.name": "shop_publication",
+  "publication.autocreate.mode": "filtered", "snapshot.mode": "initial",
+  "table.include.list": "public.customers,public.products,public.orders,public.order_items,public.payments,public.shipments",
+  "key.converter": "org.apache.kafka.connect.json.JsonConverter", "key.converter.schemas.enable": "false",
+  "value.converter": "org.apache.kafka.connect.json.JsonConverter", "value.converter.schemas.enable": "false",
+  "decimal.handling.mode": "string", "tombstones.on.delete": "true", "provide.transaction.metadata": "true",
+  "topic.creation.default.replication.factor": "1", "topic.creation.default.partitions": "3"
+}

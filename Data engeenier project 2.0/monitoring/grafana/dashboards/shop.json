@@ -1,0 +1,10 @@
+{
+  "uid":"shop-stream", "title":"Sklep — stan potoku CDC", "schemaVersion":39, "refresh":"10s", "time":{"from":"now-1h","to":"now"},
+  "panels":[
+    {"id":1,"type":"timeseries","title":"Przetworzone dostawy / min","datasource":{"type":"prometheus","uid":"prom"},"gridPos":{"x":0,"y":0,"w":12,"h":8},"targets":[{"expr":"increase(shop_processed_total[1m])","refId":"A"}]},
+    {"id":2,"type":"timeseries","title":"Błędne komunikaty / min","gridPos":{"x":12,"y":0,"w":12,"h":8},"targets":[{"expr":"increase(shop_invalid_total[1m])","refId":"A"}]},
+    {"id":3,"type":"timeseries","title":"Lag ostatniej mikropartii (offsety)","gridPos":{"x":0,"y":8,"w":12,"h":8},"targets":[{"expr":"shop_offset_lag","refId":"A"}]},
+    {"id":4,"type":"timeseries","title":"Czas mikropartii (s)","gridPos":{"x":12,"y":8,"w":12,"h":8},"targets":[{"expr":"shop_batch_seconds","refId":"A"}]},
+    {"id":5,"type":"stat","title":"Restarty zadania","gridPos":{"x":0,"y":16,"w":8,"h":5},"targets":[{"expr":"shop_restarts","refId":"A"}]}
+  ]
+}
