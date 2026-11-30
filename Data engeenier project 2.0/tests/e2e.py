@@ -1,4 +1,5 @@
 """Run against a disposable Compose stack. Writes a deliberately invalid message."""
+import base64
 import json
 import subprocess
 import sys
@@ -62,8 +63,11 @@ def main():
     eventually(lambda: sql(f'SELECT count(*) FROM lake.gold.fact_payments WHERE order_id={oid}'), '2')
     topic = 'ecommerce.public.orders'
     rows = f"FROM lake.bronze.events WHERE topic='{topic}' AND json_extract_scalar(key,'$.id')='{oid}'"
-    old = sql(f"SELECT value {rows} AND json_extract_scalar(value,'$.after.status')='PENDING' LIMIT 1")
-    paid = sql(f"SELECT value {rows} AND json_extract_scalar(value,'$.after.status')='PAID' LIMIT 1")
+    def original(status):
+        encoded = sql(f"SELECT to_base64(to_utf8(value)) {rows} AND json_extract_scalar(value,'$.after.status')='{status}' LIMIT 1")
+        return base64.b64decode(encoded, validate=True).decode('utf-8')
+
+    old, paid = original('PENDING'), original('PAID')
     count = int(sql(f'SELECT count(*) {rows}'))
     key = json.dumps({'id': oid}, separators=(',', ':'))
     marker = 'bad-' + uuid4().hex
