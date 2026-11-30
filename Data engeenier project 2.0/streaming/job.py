@@ -33,12 +33,12 @@ parser = F.udf(decode, 'entity string, id long, op string, lsn long, seq long, p
 gold_statements = [s.strip() for s in Path('/analytics/gold.sql').read_text().split(';') if s.strip()]
 
 
-def refresh_gold():
+def refresh_gold(execute):
     for statement in gold_statements:
-        sql(statement)
+        execute(statement)
 
 
-refresh_gold()
+refresh_gold(sql)
 metrics = {'processed_total': 0, 'invalid_total': 0, 'batch_seconds': 0, 'offset_lag': 0}
 starts = Path('/checkpoints/process-starts')
 previous_starts = int(starts.read_text()) if starts.exists() else 0
@@ -76,7 +76,7 @@ def process(batch, batch_id):
                 (s.seq>t.seq OR (s.seq=t.seq AND s.kafka_offset>t.kafka_offset)))) THEN UPDATE SET *
               WHEN NOT MATCHED THEN INSERT *''')
         if entities:
-            refresh_gold()
+            refresh_gold(batch_sql)
         metrics['processed_total'] += raw.count()
         metrics['invalid_total'] += bad.count()
         metrics['batch_seconds'] = time.monotonic() - started
