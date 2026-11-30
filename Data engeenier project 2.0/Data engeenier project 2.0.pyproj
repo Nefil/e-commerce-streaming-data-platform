@@ -21,7 +21,23 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="analytics\powerbi\build.py" />
     <Compile Include="Data_engeenier_project_2.0.py" />
+    <Compile Include="tests\e2e.py" />
+    <Compile Include="tests\unit\test_contract.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="analytics\powerbi\" />
+    <Folder Include="docs\" />
+    <Folder Include="tests\" />
+    <Folder Include="tests\unit\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include=".dockerignore" />
+    <Content Include=".gitignore" />
+    <Content Include="docs\platform.md" />
+    <Content Include="README.md" />
+    <Content Include="ruff.toml" />
   </ItemGroup>
   <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
   <!-- Uncomment the CoreCompile target to enable the Build command in
