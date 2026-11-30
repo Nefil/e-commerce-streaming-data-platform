@@ -33,12 +33,12 @@ parser = F.udf(decode, 'entity string, id long, op string, lsn long, seq long, p
 gold_statements = [s.strip() for s in Path('/analytics/gold.sql').read_text().split(';') if s.strip()]
 
 
-def refresh_gold():
+def refresh_gold(execute):
     for statement in gold_statements:
-        sql(statement)
+        execute(statement)
 
 
-refresh_gold()
+refresh_gold(sql)
 metrics = {'processed_total': 0, 'invalid_total': 0, 'batch_seconds': 0, 'offset_lag': 0}
 starts = Path('/checkpoints/process-starts')
 previous_starts = int(starts.read_text()) if starts.exists() else 0
@@ -46,27 +46,28 @@ starts.write_text(str(previous_starts + 1))
 metrics['restarts'] = previous_starts
 
 
-def merge_raw(table, view):
-    sql(f'''MERGE INTO lake.bronze.{table} t USING {view} s ON t.topic=s.topic
+def merge_raw(batch_sql, table, view):
+    batch_sql(f'''MERGE INTO lake.bronze.{table} t USING {view} s ON t.topic=s.topic
             AND t.partition_id=s.partition_id AND t.kafka_offset=s.kafka_offset
             WHEN NOT MATCHED THEN INSERT *''')
 
 
 def process(batch, batch_id):
     started = time.monotonic()
+    batch_sql = batch.sparkSession.sql
     raw = batch.selectExpr('topic', 'partition AS partition_id', 'offset AS kafka_offset', 'timestamp AS kafka_time', 'CAST(key AS STRING) AS key', 'CAST(value AS STRING) AS value').persist()
     parsed = raw.withColumn('cdc', parser('topic', 'key', 'value')).select('*', 'cdc.*').drop('cdc').persist()
     try:
         raw.createOrReplaceTempView('incoming')
-        merge_raw('events', 'incoming')
+        merge_raw(batch_sql, 'events', 'incoming')
         bad = parsed.where('error IS NOT NULL').select(*raw.columns, 'error')
         bad.createOrReplaceTempView('invalid')
-        merge_raw('dlq', 'invalid')
+        merge_raw(batch_sql, 'dlq', 'invalid')
         parsed.createOrReplaceTempView('changes')
         entities = parsed.where("error IS NULL AND op <> 't'").select('entity').distinct().collect()
         for (entity,) in entities:
             columns = ', '.join(f"CAST(get_json_object(payload,'$.{name}') AS {kind}) AS {name}" for name, kind in FIELDS[entity].items())
-            sql(f'''MERGE INTO lake.silver.{entity} t USING (
+            batch_sql(f'''MERGE INTO lake.silver.{entity} t USING (
                 SELECT id, {columns}, lsn, seq, kafka_offset, op='d' AS deleted FROM (
                     SELECT *, row_number() OVER (PARTITION BY id ORDER BY lsn DESC, seq DESC, kafka_offset DESC) AS rn
                     FROM changes WHERE entity='{entity}' AND op <> 't' AND error IS NULL
@@ -75,7 +76,7 @@ def process(batch, batch_id):
                 (s.seq>t.seq OR (s.seq=t.seq AND s.kafka_offset>t.kafka_offset)))) THEN UPDATE SET *
               WHEN NOT MATCHED THEN INSERT *''')
         if entities:
-            refresh_gold()
+            refresh_gold(batch_sql)
         metrics['processed_total'] += raw.count()
         metrics['invalid_total'] += bad.count()
         metrics['batch_seconds'] = time.monotonic() - started

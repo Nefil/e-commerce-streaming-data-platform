@@ -35,6 +35,15 @@ jobs:
           name: raport-sprzedazy
           path: Data engeenier project 2.0/analytics/dashboard.html
       - if: failure()
-        run: docker compose ps -a && docker compose logs --tail=100
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color spark > spark.log
+          grep -inE -m 60 'traceback|exception|error|killed' spark.log || true
+          docker compose logs --tail=100
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: spark-diagnostics
+          path: Data engeenier project 2.0/spark.log
       - if: always()
         run: docker compose down -v

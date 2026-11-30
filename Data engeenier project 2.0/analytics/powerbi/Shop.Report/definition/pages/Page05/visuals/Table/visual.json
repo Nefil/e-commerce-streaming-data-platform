@@ -1,0 +1,48 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "Table",
+  "position": {
+    "x": 24,
+    "y": 24,
+    "z": 0,
+    "width": 1232,
+    "height": 670
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Wysyłka"
+                    }
+                  },
+                  "Property": "cancelled_pct"
+                }
+              },
+              "queryRef": "Wysyłka.cancelled_pct"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Wysyłka"
+                    }
+                  },
+                  "Property": "avg_seconds_to_ship"
+                }
+              },
+              "queryRef": "Wysyłka.avg_seconds_to_ship"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

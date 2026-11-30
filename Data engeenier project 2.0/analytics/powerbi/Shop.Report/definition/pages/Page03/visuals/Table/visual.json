@@ -1,0 +1,61 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "Table",
+  "position": {
+    "x": 24,
+    "y": 24,
+    "z": 0,
+    "width": 1232,
+    "height": 670
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Najpopularniejsze produkty"
+                    }
+                  },
+                  "Property": "name"
+                }
+              },
+              "queryRef": "Najpopularniejsze produkty.name"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Najpopularniejsze produkty"
+                    }
+                  },
+                  "Property": "units"
+                }
+              },
+              "queryRef": "Najpopularniejsze produkty.units"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Najpopularniejsze produkty"
+                    }
+                  },
+                  "Property": "revenue"
+                }
+              },
+              "queryRef": "Najpopularniejsze produkty.revenue"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
