@@ -132,7 +132,7 @@
             "mode": "import",
             "source": {
               "type": "m",
-              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT p.name, sum(i.quantity) AS units, sum(i.line_amount) AS revenue FROM lake.gold.fact_order_items i JOIN lake.gold.fact_orders o USING(order_id) JOIN lake.gold.dim_product p USING(product_key) WHERE o.counted_sale GROUP BY p.product_key,p.name ORDER BY units DESC LIMIT 10\")"
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT p.name, sum(i.quantity) AS units, sum(i.line_amount) AS revenue FROM lake.gold.fact_order_items i JOIN lake.gold.fact_orders o ON o.order_id=i.order_id JOIN lake.gold.dim_product p ON p.product_key=i.product_key WHERE o.counted_sale GROUP BY p.product_key,p.name ORDER BY units DESC LIMIT 10\")"
             }
           }
         ]
