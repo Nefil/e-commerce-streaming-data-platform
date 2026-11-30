@@ -5,3 +5,4 @@ SELECT p.name, sum(i.quantity) AS units, sum(i.line_amount) AS revenue FROM lake
 SELECT count_if(status='FAILED') AS failed, 100.0*count_if(status='SUCCESS')/nullif(count(*),0) AS success_pct FROM lake.gold.fact_payments;
 SELECT 100.0*count_if(order_status='CANCELLED')/nullif(count(*),0) AS cancelled_pct, avg(date_diff('second',order_timestamp,first_shipped_at)) AS avg_seconds_to_ship FROM lake.gold.fact_orders;
 SELECT CAST(created_at AS date) AS day, count(*) AS new_customers FROM lake.gold.dim_customer GROUP BY 1 ORDER BY 1;
+SELECT date_key AS day, count_if(order_status='RETURNED') AS returned_orders, count_if(order_status='CANCELLED') AS cancelled_orders, count(DISTINCT customer_key) AS active_buyers, avg(date_diff('second',order_timestamp,completed_at)) AS fulfillment_seconds FROM lake.gold.fact_orders GROUP BY date_key ORDER BY date_key;

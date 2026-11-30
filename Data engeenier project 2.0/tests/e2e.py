@@ -43,6 +43,10 @@ def main():
     oid = api('/orders', {'customer_id': cid, 'items': [{'product_id': pid, 'quantity': 2}]})['id']
     facts = f'FROM lake.gold.fact_orders WHERE order_id={oid}'
     eventually(lambda: sql(f'SELECT order_status {facts}'), 'PENDING')
+    def checkpoint():
+        return json.loads(compose('exec', '-T', 'spark', 'cat', '/checkpoints/shop-v1/metadata'))['id']
+
+    stream_id = checkpoint()
     compose('stop', 'spark')
     try:
         api('/products/' + str(pid), {'name': 'Test E2E', 'category': 'demo', 'price': '99.00'}, 'PATCH')
@@ -54,6 +58,7 @@ def main():
         return sql(f'SELECT count(*),sum(total_amount) {facts} AND counted_sale')
 
     eventually(sales, '1\t39.98')
+    assert checkpoint() == stream_id
     eventually(lambda: sql(f'SELECT count(*) FROM lake.gold.fact_payments WHERE order_id={oid}'), '2')
     topic = 'ecommerce.public.orders'
     rows = f"FROM lake.bronze.events WHERE topic='{topic}' AND json_extract_scalar(key,'$.id')='{oid}'"
@@ -70,6 +75,17 @@ def main():
     eventually(lambda: sql(f"SELECT count(*) FROM lake.bronze.dlq WHERE value='{marker}'"), '1')
     eventually(sales, '1\t39.98')
     assert sql(f'SELECT order_status {facts}') == 'PAID'
+    compose('stop', 'kafka')
+    try:
+        extra = api('/products', {'name': 'Broker offline', 'category': 'demo', 'price': '5.00'})['id']
+        offline_order = api('/orders', {'customer_id': cid, 'items': [{'product_id': pid, 'quantity': 1}]})['id']
+    finally:
+        compose('start', 'kafka')
+    eventually(lambda: sql(f'SELECT order_status FROM lake.gold.fact_orders WHERE order_id={offline_order}'), 'PENDING')
+    eventually(lambda: sql(f'SELECT count(*) FROM lake.gold.dim_product WHERE product_key={extra}'), '1')
+    compose('exec', '-T', 'postgres', 'psql', '-U', 'shop', '-d', 'shop', '-v', 'ON_ERROR_STOP=1', '-c', f'DELETE FROM products WHERE id={extra}')
+    eventually(lambda: sql(f'SELECT count(*) FROM lake.silver.products WHERE id={extra} AND deleted'), '1')
+    eventually(lambda: sql(f'SELECT count(*) FROM lake.gold.dim_product WHERE product_key={extra}'), '0')
     print('OK: WAL → Kafka → Iceberg → Trino, restart, duplicate, stale update, additive schema, DLQ')
 
 

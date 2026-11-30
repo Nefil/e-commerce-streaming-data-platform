@@ -11,9 +11,9 @@ FROM (SELECT explode(sequence(min(CAST(created_at AS date)), max(CAST(created_at
 CREATE OR REPLACE TABLE lake.gold.fact_orders USING iceberg AS
 SELECT o.id AS order_id, o.customer_id AS customer_key, CAST(o.created_at AS date) AS date_key,
 	   o.created_at AS order_timestamp, o.total_amount, o.status AS order_status,
-	   o.status IN ('PAID','SHIPPED','DELIVERED') AS counted_sale, s.first_shipped_at
+	   o.status IN ('PAID','SHIPPED','DELIVERED') AS counted_sale, s.first_shipped_at, s.completed_at
 FROM lake.silver.orders o LEFT JOIN
-(SELECT order_id, min(shipped_at) AS first_shipped_at FROM lake.silver.shipments WHERE NOT deleted GROUP BY order_id) s
+(SELECT order_id, min(shipped_at) AS first_shipped_at, CASE WHEN count(delivered_at)=count(*) THEN max(delivered_at) END AS completed_at FROM lake.silver.shipments WHERE NOT deleted GROUP BY order_id) s
 ON o.id=s.order_id WHERE NOT o.deleted;
 CREATE OR REPLACE TABLE lake.gold.fact_order_items USING iceberg AS
 SELECT id AS item_id, order_id, product_id AS product_key, quantity, unit_price, quantity*unit_price AS line_amount

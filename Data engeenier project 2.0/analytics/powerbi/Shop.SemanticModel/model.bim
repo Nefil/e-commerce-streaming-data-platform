@@ -1,0 +1,268 @@
+{
+  "name": "Shop",
+  "compatibilityLevel": 1600,
+  "model": {
+    "culture": "pl-PL",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "tables": [
+      {
+        "name": "Sprzedaż godzinowa",
+        "columns": [
+          {
+            "name": "order_hour",
+            "dataType": "dateTime",
+            "sourceColumn": "order_hour",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "orders_count",
+            "dataType": "int64",
+            "sourceColumn": "orders_count",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "revenue",
+            "dataType": "decimal",
+            "sourceColumn": "revenue",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "aov",
+            "dataType": "double",
+            "sourceColumn": "aov",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "cancellations",
+            "dataType": "int64",
+            "sourceColumn": "cancellations",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Sprzedaż godzinowa",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT order_hour, orders_count, revenue, aov, cancellations FROM lake.gold.hourly_sales ORDER BY order_hour DESC\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Sprzedaż dzienna",
+        "columns": [
+          {
+            "name": "day",
+            "dataType": "dateTime",
+            "sourceColumn": "day",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "revenue",
+            "dataType": "decimal",
+            "sourceColumn": "revenue",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Sprzedaż dzienna",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT CAST(order_hour AS date) AS day, sum(revenue) AS revenue FROM lake.gold.hourly_sales GROUP BY 1 ORDER BY 1\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Sprzedaż miesięczna",
+        "columns": [
+          {
+            "name": "month",
+            "dataType": "dateTime",
+            "sourceColumn": "month",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "revenue",
+            "dataType": "decimal",
+            "sourceColumn": "revenue",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Sprzedaż miesięczna",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT date_trunc('month',order_hour) AS month, sum(revenue) AS revenue FROM lake.gold.hourly_sales GROUP BY 1 ORDER BY 1\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Najpopularniejsze produkty",
+        "columns": [
+          {
+            "name": "name",
+            "dataType": "string",
+            "sourceColumn": "name",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "units",
+            "dataType": "int64",
+            "sourceColumn": "units",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "revenue",
+            "dataType": "decimal",
+            "sourceColumn": "revenue",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Najpopularniejsze produkty",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT p.name, sum(i.quantity) AS units, sum(i.line_amount) AS revenue FROM lake.gold.fact_order_items i JOIN lake.gold.fact_orders o USING(order_id) JOIN lake.gold.dim_product p USING(product_key) WHERE o.counted_sale GROUP BY p.product_key,p.name ORDER BY units DESC LIMIT 10\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Płatności",
+        "columns": [
+          {
+            "name": "failed",
+            "dataType": "int64",
+            "sourceColumn": "failed",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "success_pct",
+            "dataType": "double",
+            "sourceColumn": "success_pct",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Płatności",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT count_if(status='FAILED') AS failed, 100.0*count_if(status='SUCCESS')/nullif(count(*),0) AS success_pct FROM lake.gold.fact_payments\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Wysyłka",
+        "columns": [
+          {
+            "name": "cancelled_pct",
+            "dataType": "double",
+            "sourceColumn": "cancelled_pct",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "avg_seconds_to_ship",
+            "dataType": "double",
+            "sourceColumn": "avg_seconds_to_ship",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Wysyłka",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT 100.0*count_if(order_status='CANCELLED')/nullif(count(*),0) AS cancelled_pct, avg(date_diff('second',order_timestamp,first_shipped_at)) AS avg_seconds_to_ship FROM lake.gold.fact_orders\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Nowi klienci",
+        "columns": [
+          {
+            "name": "day",
+            "dataType": "dateTime",
+            "sourceColumn": "day",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "new_customers",
+            "dataType": "int64",
+            "sourceColumn": "new_customers",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Nowi klienci",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT CAST(created_at AS date) AS day, count(*) AS new_customers FROM lake.gold.dim_customer GROUP BY 1 ORDER BY 1\")"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Zwroty i realizacja",
+        "columns": [
+          {
+            "name": "day",
+            "dataType": "dateTime",
+            "sourceColumn": "day",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "returned_orders",
+            "dataType": "int64",
+            "sourceColumn": "returned_orders",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "cancelled_orders",
+            "dataType": "int64",
+            "sourceColumn": "cancelled_orders",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "active_buyers",
+            "dataType": "int64",
+            "sourceColumn": "active_buyers",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "fulfillment_seconds",
+            "dataType": "double",
+            "sourceColumn": "fulfillment_seconds",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Zwroty i realizacja",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "Odbc.Query(\"dsn=ShopTrino\", \"SELECT date_key AS day, count_if(order_status='RETURNED') AS returned_orders, count_if(order_status='CANCELLED') AS cancelled_orders, count(DISTINCT customer_key) AS active_buyers, avg(date_diff('second',order_timestamp,completed_at)) AS fulfillment_seconds FROM lake.gold.fact_orders GROUP BY date_key ORDER BY date_key\")"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
